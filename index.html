@@ -1,0 +1,998 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Calcul Coût Produit</title>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=DM+Sans:wght@300;400;500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --gold: #C9A84C;
+    --gold-light: #E8C97A;
+    --gold-dim: rgba(201,168,76,0.15);
+    --bg: #0F0F0F;
+    --surface: #181818;
+    --surface2: #222222;
+    --surface3: #2A2A2A;
+    --border: rgba(201,168,76,0.2);
+    --text: #F0EDE6;
+    --text-muted: #888880;
+    --text-dim: #555550;
+    --green: #4CAF7A;
+    --red: #E05252;
+    --green-dim: rgba(76,175,122,0.12);
+    --red-dim: rgba(224,82,82,0.12);
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+  /* Noise overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.03'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  /* HEADER */
+  .header {
+    position: sticky; top: 0; z-index: 100;
+    background: rgba(15,15,15,0.92);
+    backdrop-filter: blur(20px);
+    border-bottom: 1px solid var(--border);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px;
+  }
+  .logo {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .logo-icon {
+    width: 36px; height: 36px;
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    border-radius: 8px;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px;
+  }
+  .logo-text {
+    font-family: 'Playfair Display', serif;
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--gold-light);
+    letter-spacing: 0.5px;
+  }
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+
+  /* BUTTONS */
+  .btn {
+    padding: 8px 18px;
+    border-radius: var(--radius-sm);
+    border: none; cursor: pointer;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px; font-weight: 500;
+    transition: all 0.2s;
+    display: inline-flex; align-items: center; gap: 7px;
+    white-space: nowrap;
+  }
+  .btn-gold {
+    background: linear-gradient(135deg, var(--gold), var(--gold-light));
+    color: #0F0F0F;
+  }
+  .btn-gold:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 4px 16px rgba(201,168,76,0.3); }
+  .btn-outline {
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--gold);
+  }
+  .btn-outline:hover { background: var(--gold-dim); border-color: var(--gold); }
+  .btn-ghost {
+    background: transparent;
+    color: var(--text-muted);
+    padding: 6px 10px;
+  }
+  .btn-ghost:hover { color: var(--text); background: var(--surface2); }
+  .btn-danger { background: var(--red-dim); color: var(--red); border: 1px solid rgba(224,82,82,0.3); }
+  .btn-danger:hover { background: rgba(224,82,82,0.2); }
+  .btn-sm { padding: 5px 12px; font-size: 12px; }
+
+  /* MAIN LAYOUT */
+  .main { max-width: 1400px; margin: 0 auto; padding: 32px 24px; position: relative; z-index: 1; }
+
+  /* STATS BAR */
+  .stats-bar {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+    gap: 16px;
+    margin-bottom: 32px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px 22px;
+    position: relative; overflow: hidden;
+    transition: border-color 0.2s;
+  }
+  .stat-card:hover { border-color: rgba(201,168,76,0.4); }
+  .stat-card::before {
+    content: '';
+    position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--gold), transparent);
+  }
+  .stat-label { font-size: 11px; color: var(--text-muted); letter-spacing: 0.8px; text-transform: uppercase; margin-bottom: 8px; }
+  .stat-value { font-family: 'DM Mono', monospace; font-size: 22px; font-weight: 500; color: var(--gold-light); }
+  .stat-value.positive { color: var(--green); }
+  .stat-value.negative { color: var(--red); }
+  .stat-sub { font-size: 11px; color: var(--text-dim); margin-top: 4px; }
+
+  /* SECTION HEADER */
+  .section-header {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 20px;
+  }
+  .section-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 600;
+    color: var(--text);
+  }
+  .section-title span { color: var(--gold); }
+
+  /* PRODUCT LIST */
+  .products-grid {
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .product-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    animation: slideIn 0.3s ease;
+  }
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .product-card:hover { border-color: rgba(201,168,76,0.35); box-shadow: 0 4px 24px rgba(0,0,0,0.3); }
+  .product-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 22px;
+    background: var(--surface2);
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+    cursor: pointer;
+    user-select: none;
+  }
+  .product-header-left { display: flex; align-items: center; gap: 14px; }
+  .product-number {
+    width: 28px; height: 28px;
+    background: var(--gold-dim);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    display: flex; align-items: center; justify-content: center;
+    font-family: 'DM Mono', monospace;
+    font-size: 11px; color: var(--gold);
+    flex-shrink: 0;
+  }
+  .product-name-display {
+    font-size: 15px; font-weight: 600; color: var(--text);
+    letter-spacing: 0.2px;
+  }
+  .product-date-display { font-size: 12px; color: var(--text-muted); }
+  .product-result-badge {
+    font-family: 'DM Mono', monospace;
+    font-size: 13px; font-weight: 500;
+    padding: 4px 12px;
+    border-radius: 20px;
+  }
+  .badge-pos { background: var(--green-dim); color: var(--green); }
+  .badge-neg { background: var(--red-dim); color: var(--red); }
+  .badge-neutral { background: var(--surface3); color: var(--text-muted); }
+  .expand-icon { color: var(--text-dim); font-size: 16px; transition: transform 0.25s; flex-shrink: 0; }
+  .product-card.expanded .expand-icon { transform: rotate(180deg); }
+
+  /* PRODUCT BODY */
+  .product-body {
+    display: none;
+    padding: 24px 22px;
+    gap: 24px;
+    flex-direction: column;
+  }
+  .product-card.expanded .product-body { display: flex; }
+
+  /* FORM GRID */
+  .form-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px; }
+  .form-group { display: flex; flex-direction: column; gap: 6px; }
+  .form-group.full { grid-column: 1 / -1; }
+  label {
+    font-size: 11px; color: var(--text-muted);
+    letter-spacing: 0.6px; text-transform: uppercase; font-weight: 500;
+  }
+  input, select, textarea {
+    background: var(--surface3);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    padding: 9px 12px;
+    transition: border-color 0.2s, background 0.2s;
+    outline: none;
+    width: 100%;
+  }
+  input:focus, select:focus {
+    border-color: var(--gold);
+    background: rgba(201,168,76,0.05);
+    box-shadow: 0 0 0 3px rgba(201,168,76,0.08);
+  }
+  input[readonly] {
+    background: rgba(201,168,76,0.04);
+    color: var(--gold-light);
+    border-color: rgba(201,168,76,0.15);
+    font-family: 'DM Mono', monospace;
+    cursor: default;
+  }
+  input[readonly]:focus { box-shadow: none; }
+
+  /* RESULTS TABLE */
+  .results-section { border-top: 1px solid rgba(255,255,255,0.06); padding-top: 20px; }
+  .results-title {
+    font-size: 11px; color: var(--gold); letter-spacing: 1px;
+    text-transform: uppercase; font-weight: 600; margin-bottom: 14px;
+  }
+  .results-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 12px;
+  }
+  .result-box {
+    background: var(--surface3);
+    border-radius: var(--radius-sm);
+    padding: 14px 16px;
+    border: 1px solid rgba(255,255,255,0.05);
+  }
+  .result-box.highlight { border-color: rgba(201,168,76,0.3); background: var(--gold-dim); }
+  .result-box.positive { border-color: rgba(76,175,122,0.3); background: var(--green-dim); }
+  .result-box.negative { border-color: rgba(224,82,82,0.3); background: var(--red-dim); }
+  .result-label { font-size: 10px; color: var(--text-dim); letter-spacing: 0.5px; text-transform: uppercase; margin-bottom: 6px; }
+  .result-value {
+    font-family: 'DM Mono', monospace;
+    font-size: 16px; font-weight: 500;
+    color: var(--text);
+  }
+  .result-box.highlight .result-value { color: var(--gold-light); }
+  .result-box.positive .result-value { color: var(--green); }
+  .result-box.negative .result-value { color: var(--red); }
+
+  /* CARD ACTIONS */
+  .card-actions {
+    display: flex; gap: 8px; justify-content: flex-end;
+    padding-top: 16px; border-top: 1px solid rgba(255,255,255,0.05);
+  }
+
+  /* MODAL */
+  .modal-overlay {
+    position: fixed; inset: 0; z-index: 200;
+    background: rgba(0,0,0,0.75);
+    backdrop-filter: blur(6px);
+    display: none; align-items: center; justify-content: center;
+    padding: 20px;
+  }
+  .modal-overlay.open { display: flex; }
+  .modal {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    width: 100%; max-width: 680px;
+    max-height: 90vh; overflow-y: auto;
+    animation: modalIn 0.25s ease;
+    position: relative;
+  }
+  @keyframes modalIn {
+    from { opacity: 0; transform: scale(0.96) translateY(10px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+  }
+  .modal-title {
+    font-family: 'Playfair Display', serif;
+    font-size: 22px; font-weight: 600;
+    color: var(--gold-light);
+    margin-bottom: 6px;
+  }
+  .modal-subtitle { color: var(--text-muted); font-size: 13px; margin-bottom: 28px; }
+  .modal-close {
+    position: absolute; top: 20px; right: 20px;
+    background: var(--surface2); border: 1px solid rgba(255,255,255,0.08);
+    color: var(--text-muted); border-radius: 8px;
+    width: 32px; height: 32px; display: flex; align-items: center; justify-content: center;
+    cursor: pointer; font-size: 16px; transition: all 0.15s;
+  }
+  .modal-close:hover { background: var(--surface3); color: var(--text); }
+  .modal-section {
+    margin-bottom: 24px;
+    padding-bottom: 24px;
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .modal-section:last-of-type { border-bottom: none; margin-bottom: 0; }
+  .modal-section-title {
+    font-size: 11px; color: var(--gold); letter-spacing: 1px;
+    text-transform: uppercase; font-weight: 600; margin-bottom: 14px;
+  }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 24px; }
+
+  /* EMPTY STATE */
+  .empty-state {
+    text-align: center; padding: 80px 20px;
+    color: var(--text-dim);
+  }
+  .empty-icon { font-size: 48px; margin-bottom: 16px; opacity: 0.5; }
+  .empty-title { font-family: 'Playfair Display', serif; font-size: 20px; color: var(--text-muted); margin-bottom: 8px; }
+  .empty-sub { font-size: 13px; margin-bottom: 24px; }
+
+  /* DIVIDER */
+  .divider { height: 1px; background: rgba(255,255,255,0.06); margin: 8px 0; }
+
+  /* TOAST */
+  .toast-container { position: fixed; bottom: 24px; right: 24px; z-index: 300; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    padding: 12px 18px;
+    display: flex; align-items: center; gap: 10px;
+    font-size: 13px; color: var(--text);
+    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+    animation: toastIn 0.3s ease;
+  }
+  @keyframes toastIn {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  .toast.success { border-color: rgba(76,175,122,0.4); }
+  .toast.error { border-color: rgba(224,82,82,0.4); }
+
+  /* SCROLLBAR */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--surface3); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--text-dim); }
+
+  /* Search */
+  .search-input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    padding: 8px 14px 8px 36px;
+    outline: none;
+    width: 220px;
+    transition: border-color 0.2s;
+  }
+  .search-input:focus { border-color: var(--gold); }
+  .search-wrap { position: relative; }
+  .search-icon { position: absolute; left: 11px; top: 50%; transform: translateY(-50%); color: var(--text-dim); font-size: 14px; pointer-events: none; }
+
+  @media (max-width: 768px) {
+    .header { padding: 0 16px; }
+    .main { padding: 16px; }
+    .stats-bar { grid-template-columns: 1fr 1fr; }
+    .form-grid { grid-template-columns: 1fr 1fr; }
+    .logo-text { display: none; }
+    .search-input { width: 150px; }
+  }
+  @media (max-width: 480px) {
+    .stats-bar { grid-template-columns: 1fr; }
+    .form-grid { grid-template-columns: 1fr; }
+    .results-grid { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header class="header">
+  <div class="logo">
+    <div class="logo-icon">💰</div>
+    <div class="logo-text">ProduitCoût</div>
+  </div>
+  <div class="header-actions">
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input class="search-input" type="text" id="searchInput" placeholder="Rechercher un produit…" oninput="filterProducts()">
+    </div>
+    <button class="btn btn-outline" onclick="exportXLS()">📥 Exporter XLS</button>
+    <button class="btn btn-gold" onclick="openModal()">+ Nouveau Produit</button>
+  </div>
+</header>
+
+<!-- MAIN -->
+<main class="main">
+  <!-- Stats -->
+  <div class="stats-bar" id="statsBar">
+    <div class="stat-card">
+      <div class="stat-label">Produits Actifs</div>
+      <div class="stat-value" id="statCount">0</div>
+      <div class="stat-sub">enregistrés</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Investissement Total</div>
+      <div class="stat-value" id="statInvest">0 €</div>
+      <div class="stat-sub">Payé avant transport</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Chiffre d'Affaires Brut</div>
+      <div class="stat-value" id="statBrut">0 €</div>
+      <div class="stat-sub">Somme des totaux bruts</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Total Net</div>
+      <div class="stat-value" id="statNet">0 €</div>
+      <div class="stat-sub">Après réserve & remboursements</div>
+    </div>
+    <div class="stat-card">
+      <div class="stat-label">Résultat Global</div>
+      <div class="stat-value" id="statResult">0 €</div>
+      <div class="stat-sub">Net – Investissements</div>
+    </div>
+  </div>
+
+  <!-- Section -->
+  <div class="section-header">
+    <h1 class="section-title">Mes Produits <span id="productCount"></span></h1>
+    <div style="display:flex;gap:8px">
+      <select id="sortSelect" onchange="renderProducts()" style="background:var(--surface);border:1px solid var(--border);color:var(--text-muted);padding:7px 12px;border-radius:var(--radius-sm);font-size:12px;cursor:pointer;">
+        <option value="date_desc">Plus récent</option>
+        <option value="date_asc">Plus ancien</option>
+        <option value="name">Nom A→Z</option>
+        <option value="result_desc">Résultat ↓</option>
+        <option value="result_asc">Résultat ↑</option>
+      </select>
+    </div>
+  </div>
+  <div class="products-grid" id="productsGrid"></div>
+</main>
+
+<!-- MODAL AJOUT / ÉDITION -->
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <button class="modal-close" onclick="closeModal()">✕</button>
+    <h2 class="modal-title" id="modalTitle">Nouveau Produit</h2>
+    <p class="modal-subtitle">Renseignez les informations pour calculer la rentabilité</p>
+    <input type="hidden" id="editId">
+
+    <div class="modal-section">
+      <div class="modal-section-title">📦 Identification</div>
+      <div class="form-grid">
+        <div class="form-group full">
+          <label>Nom du produit *</label>
+          <input type="text" id="fNom" placeholder="ex: Tupperware Verre 5 + Lunch Bag">
+        </div>
+        <div class="form-group">
+          <label>Date de réception</label>
+          <input type="date" id="fDate">
+        </div>
+        <div class="form-group">
+          <label>Quantité commandée *</label>
+          <input type="number" id="fQte" placeholder="ex: 700" min="0" step="1">
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">💵 Coût & Prix de Vente</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Coût produit / unité (€)</label>
+          <input type="number" id="fCout" placeholder="ex: 5.06" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Marge / unité (€)</label>
+          <input type="number" id="fMarge" placeholder="ex: 6.66" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Prix de vente (auto)</label>
+          <input type="number" id="fPrixVente" placeholder="Calculé automatiquement" readonly>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">📣 Publicité & Remboursements</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Budget Publicité (€)</label>
+          <input type="number" id="fPub" placeholder="ex: 443" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Taux de Réserve (%)</label>
+          <input type="number" id="fReserve" placeholder="ex: 5" min="0" max="100" step="0.1" value="5">
+        </div>
+        <div class="form-group">
+          <label>Nombre de retours</label>
+          <input type="number" id="fNbRetours" placeholder="ex: 30" min="0" step="1">
+        </div>
+        <div class="form-group">
+          <label>Prix remboursement / retour (€)</label>
+          <input type="number" id="fPrixRetour" placeholder="ex: 25" min="0" step="0.01">
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-section">
+      <div class="modal-section-title">🚚 Investissement Initial</div>
+      <div class="form-grid">
+        <div class="form-group">
+          <label>Payé avant transport (€)</label>
+          <input type="number" id="fInvest" placeholder="ex: 7642" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Prix Transport (€)</label>
+          <input type="number" id="fTransport" placeholder="ex: 320" min="0" step="0.01">
+        </div>
+        <div class="form-group">
+          <label>Investissement Total (auto)</label>
+          <input type="number" id="fInvestTotal" placeholder="Calculé automatiquement" readonly>
+        </div>
+        <div class="form-group">
+          <label>Notes / Commentaires</label>
+          <input type="text" id="fNotes" placeholder="Optionnel…">
+        </div>
+      </div>
+    </div>
+
+    <!-- Aperçu en temps réel -->
+    <div class="modal-section" style="background:var(--surface2);border-radius:var(--radius-sm);padding:18px;margin-top:4px;">
+      <div class="modal-section-title">📊 Aperçu des Calculs</div>
+      <div class="results-grid" id="previewResults">
+        <div class="result-box"><div class="result-label">Total Brut</div><div class="result-value" id="pvTotalBrut">—</div></div>
+        <div class="result-box" style="border-color:rgba(224,82,82,0.25);background:rgba(224,82,82,0.06)"><div class="result-label">Déduction Réserve</div><div class="result-value" id="pvReserveDeduct" style="color:var(--red)">—</div></div>
+        <div class="result-box"><div class="result-label">Après Réserve <span id="pvReservePctLabel" style="color:var(--gold);font-size:10px"></span></div><div class="result-value" id="pvReserve">—</div></div>
+        <div class="result-box"><div class="result-label">Remboursements</div><div class="result-value" id="pvRembours">—</div></div>
+        <div class="result-box highlight"><div class="result-label">Total Net</div><div class="result-value" id="pvTotalNet">—</div></div>
+        <div class="result-box"><div class="result-label">Payé avant transp.</div><div class="result-value" id="pvInvest">—</div></div>
+        <div class="result-box" style="border-color:rgba(224,82,82,0.25);background:rgba(224,82,82,0.06)"><div class="result-label">Prix Transport</div><div class="result-value" id="pvTransport" style="color:var(--red)">—</div></div>
+        <div class="result-box"><div class="result-label">Invest. Total</div><div class="result-value" id="pvInvestTotal">—</div></div>
+        <div class="result-box" id="pvResultBox"><div class="result-label">Résultat Final</div><div class="result-value" id="pvResult">—</div></div>
+      </div>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal()">Annuler</button>
+      <button class="btn btn-gold" onclick="saveProduct()">✓ Enregistrer</button>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST -->
+<div class="toast-container" id="toastContainer"></div>
+
+<script>
+// ============================================================
+// STORAGE — localStorage (persistance infinie entre sessions)
+// ============================================================
+const STORAGE_KEY = 'produitcout_v1';
+
+function loadData() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch (e) { return []; }
+}
+
+function saveData(products) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(products));
+}
+
+let products = loadData();
+let expandedCards = new Set();
+
+// ============================================================
+// CALCULS
+// ============================================================
+function calc(p) {
+  const qte = parseFloat(p.qte) || 0;
+  const cout = parseFloat(p.cout) || 0;
+  const marge = parseFloat(p.marge) || 0;
+  const pub = parseFloat(p.pub) || 0;
+  const nbRetours = parseFloat(p.nbRetours) || 0;
+  const prixRetour = parseFloat(p.prixRetour) || 0;
+  const invest = parseFloat(p.invest) || 0;
+  const transport = parseFloat(p.transport) || 0;
+  const reservePct = parseFloat(p.reservePct !== undefined ? p.reservePct : 5);
+
+  const prixVente = cout + marge;
+  const totalBrut = qte * prixVente;
+  const reserveAmount = totalBrut * (reservePct / 100);
+  const apresReserve = totalBrut - reserveAmount;
+  const remboursements = nbRetours * prixRetour;
+  const totalNet = apresReserve - remboursements;
+  const investTotal = invest + transport;
+  const resultat = totalNet - investTotal;
+
+  return { prixVente, totalBrut, reservePct, reserveAmount, apresReserve, remboursements, totalNet, invest, transport, investTotal, pub, resultat };
+}
+
+function fmt(n) {
+  if (isNaN(n) || n === null || n === undefined) return '—';
+  return n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+}
+
+function fmtSign(n) {
+  if (isNaN(n) || n === null) return '—';
+  const s = (n >= 0 ? '+' : '') + n.toLocaleString('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' €';
+  return s;
+}
+
+// ============================================================
+// MODAL
+// ============================================================
+function openModal(id = null) {
+  const overlay = document.getElementById('modalOverlay');
+  const title = document.getElementById('modalTitle');
+  document.getElementById('editId').value = id || '';
+  title.textContent = id ? 'Modifier le Produit' : 'Nouveau Produit';
+
+  // Reset
+  ['fNom','fDate','fQte','fCout','fMarge','fPub','fReserve','fNbRetours','fPrixRetour','fInvest','fTransport','fNotes','fPrixVente','fInvestTotal'].forEach(f => {
+    document.getElementById(f).value = '';
+  });
+  document.getElementById('fReserve').value = '5';
+
+  if (id) {
+    const p = products.find(x => x.id === id);
+    if (p) {
+      document.getElementById('fNom').value = p.nom || '';
+      document.getElementById('fDate').value = p.date || '';
+      document.getElementById('fQte').value = p.qte || '';
+      document.getElementById('fCout').value = p.cout || '';
+      document.getElementById('fMarge').value = p.marge || '';
+      document.getElementById('fPub').value = p.pub || '';
+      document.getElementById('fReserve').value = p.reservePct !== undefined ? p.reservePct : '5';
+      document.getElementById('fNbRetours').value = p.nbRetours || '';
+      document.getElementById('fPrixRetour').value = p.prixRetour || '';
+      document.getElementById('fInvest').value = p.invest || '';
+      document.getElementById('fTransport').value = p.transport || '';
+      document.getElementById('fNotes').value = p.notes || '';
+    }
+  }
+
+  updatePreview();
+  overlay.classList.add('open');
+  document.getElementById('fNom').focus();
+}
+
+function closeModal() {
+  document.getElementById('modalOverlay').classList.remove('open');
+}
+
+document.getElementById('modalOverlay').addEventListener('click', function(e) {
+  if (e.target === this) closeModal();
+});
+
+function updatePreview() {
+  const p = {
+    qte: document.getElementById('fQte').value,
+    cout: document.getElementById('fCout').value,
+    marge: document.getElementById('fMarge').value,
+    pub: document.getElementById('fPub').value,
+    reservePct: document.getElementById('fReserve').value,
+    nbRetours: document.getElementById('fNbRetours').value,
+    prixRetour: document.getElementById('fPrixRetour').value,
+    invest: document.getElementById('fInvest').value,
+    transport: document.getElementById('fTransport').value,
+  };
+
+  const pv = parseFloat(p.cout || 0) + parseFloat(p.marge || 0);
+  document.getElementById('fPrixVente').value = pv > 0 ? pv.toFixed(2) : '';
+
+  const investTotal = (parseFloat(p.invest)||0) + (parseFloat(p.transport)||0);
+  document.getElementById('fInvestTotal').value = investTotal > 0 ? investTotal.toFixed(2) : '';
+
+  const c = calc(p);
+  const pct = parseFloat(p.reservePct) || 5;
+  document.getElementById('pvTotalBrut').textContent = fmt(c.totalBrut);
+  document.getElementById('pvReserveDeduct').textContent = c.totalBrut > 0 ? '−' + fmt(c.reserveAmount) : '—';
+  document.getElementById('pvReserve').textContent = fmt(c.apresReserve);
+  document.getElementById('pvReservePctLabel').textContent = `(−${pct}%)`;
+  document.getElementById('pvRembours').textContent = fmt(c.remboursements);
+  document.getElementById('pvTotalNet').textContent = fmt(c.totalNet);
+  document.getElementById('pvInvest').textContent = fmt(c.invest);
+  document.getElementById('pvTransport').textContent = c.transport > 0 ? '−' + fmt(c.transport) : '—';
+  document.getElementById('pvInvestTotal').textContent = fmt(c.investTotal);
+  document.getElementById('pvResult').textContent = fmtSign(c.resultat);
+  const box = document.getElementById('pvResultBox');
+  box.className = 'result-box ' + (c.resultat >= 0 ? 'positive' : 'negative');
+}
+
+// Live preview on input
+['fQte','fCout','fMarge','fPub','fReserve','fNbRetours','fPrixRetour','fInvest','fTransport'].forEach(id => {
+  document.getElementById(id).addEventListener('input', updatePreview);
+});
+
+function saveProduct() {
+  const nom = document.getElementById('fNom').value.trim();
+  if (!nom) { showToast('Le nom du produit est requis.', 'error'); return; }
+
+  const id = document.getElementById('editId').value || 'p_' + Date.now();
+  const isEdit = !!document.getElementById('editId').value;
+
+  const product = {
+    id,
+    nom,
+    date: document.getElementById('fDate').value,
+    qte: document.getElementById('fQte').value,
+    cout: document.getElementById('fCout').value,
+    marge: document.getElementById('fMarge').value,
+    pub: document.getElementById('fPub').value,
+    reservePct: document.getElementById('fReserve').value || '5',
+    nbRetours: document.getElementById('fNbRetours').value,
+    prixRetour: document.getElementById('fPrixRetour').value,
+    invest: document.getElementById('fInvest').value,
+    transport: document.getElementById('fTransport').value,
+    notes: document.getElementById('fNotes').value,
+    createdAt: isEdit ? (products.find(x => x.id === id)?.createdAt || Date.now()) : Date.now(),
+  };
+
+  if (isEdit) {
+    const idx = products.findIndex(x => x.id === id);
+    if (idx !== -1) products[idx] = product;
+  } else {
+    products.push(product);
+  }
+
+  saveData(products);
+  closeModal();
+  renderProducts();
+  updateStats();
+  showToast(isEdit ? 'Produit mis à jour ✓' : 'Produit ajouté ✓', 'success');
+}
+
+// ============================================================
+// DELETE
+// ============================================================
+function deleteProduct(id) {
+  if (!confirm('Supprimer ce produit définitivement ?')) return;
+  products = products.filter(x => x.id !== id);
+  saveData(products);
+  renderProducts();
+  updateStats();
+  showToast('Produit supprimé.', 'error');
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function getSorted() {
+  const sort = document.getElementById('sortSelect').value;
+  const search = document.getElementById('searchInput').value.toLowerCase();
+  let list = products.filter(p => p.nom.toLowerCase().includes(search));
+
+  if (sort === 'date_desc') list.sort((a,b) => (b.createdAt||0) - (a.createdAt||0));
+  else if (sort === 'date_asc') list.sort((a,b) => (a.createdAt||0) - (b.createdAt||0));
+  else if (sort === 'name') list.sort((a,b) => a.nom.localeCompare(b.nom));
+  else if (sort === 'result_desc') list.sort((a,b) => calc(b).resultat - calc(a).resultat);
+  else if (sort === 'result_asc') list.sort((a,b) => calc(a).resultat - calc(b).resultat);
+
+  return list;
+}
+
+function filterProducts() { renderProducts(); }
+
+function renderProducts() {
+  const grid = document.getElementById('productsGrid');
+  const list = getSorted();
+  document.getElementById('productCount').textContent = list.length > 0 ? `(${list.length})` : '';
+
+  if (list.length === 0) {
+    const search = document.getElementById('searchInput').value;
+    grid.innerHTML = `
+      <div class="empty-state">
+        <div class="empty-icon">${search ? '🔍' : '📦'}</div>
+        <div class="empty-title">${search ? 'Aucun résultat' : 'Aucun produit encore'}</div>
+        <div class="empty-sub">${search ? `Aucun produit ne correspond à "${search}"` : 'Cliquez sur "+ Nouveau Produit" pour commencer'}</div>
+        ${!search ? `<button class="btn btn-gold" onclick="openModal()">+ Ajouter mon premier produit</button>` : ''}
+      </div>`;
+    return;
+  }
+
+  grid.innerHTML = list.map((p, i) => {
+    const c = calc(p);
+    const isExp = expandedCards.has(p.id);
+    const badgeClass = c.resultat > 0 ? 'badge-pos' : c.resultat < 0 ? 'badge-neg' : 'badge-neutral';
+    const dateStr = p.date ? new Date(p.date).toLocaleDateString('fr-FR') : '';
+
+    return `
+    <div class="product-card ${isExp ? 'expanded' : ''}" id="card_${p.id}">
+      <div class="product-header" onclick="toggleCard('${p.id}')">
+        <div class="product-header-left">
+          <div class="product-number">${String(i+1).padStart(2,'0')}</div>
+          <div>
+            <div class="product-name-display">${escHtml(p.nom)}</div>
+            <div class="product-date-display">${dateStr ? '📅 ' + dateStr : ''}${p.qte ? ' · Qté: ' + p.qte : ''}${p.notes ? ' · ' + escHtml(p.notes) : ''}</div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <div class="product-result-badge ${badgeClass}">${fmtSign(c.resultat)}</div>
+          <span class="expand-icon">▾</span>
+        </div>
+      </div>
+      <div class="product-body">
+        <!-- INPUTS SECTION -->
+        <div>
+          <div class="results-title">Paramètres</div>
+          <div class="form-grid" style="grid-template-columns:repeat(auto-fill,minmax(160px,1fr))">
+            <div class="result-box"><div class="result-label">Quantité</div><div class="result-value">${p.qte || '—'}</div></div>
+            <div class="result-box"><div class="result-label">Coût / unité</div><div class="result-value">${p.cout ? fmt(parseFloat(p.cout)) : '—'}</div></div>
+            <div class="result-box"><div class="result-label">Marge / unité</div><div class="result-value">${p.marge ? fmt(parseFloat(p.marge)) : '—'}</div></div>
+            <div class="result-box highlight"><div class="result-label">Prix de vente</div><div class="result-value">${fmt(c.prixVente)}</div></div>
+            <div class="result-box"><div class="result-label">Publicité</div><div class="result-value">${fmt(parseFloat(p.pub)||0)}</div></div>
+            <div class="result-box"><div class="result-label">Nb Retours</div><div class="result-value">${p.nbRetours || '0'}</div></div>
+            <div class="result-box"><div class="result-label">Prix / Retour</div><div class="result-value">${p.prixRetour ? fmt(parseFloat(p.prixRetour)) : '—'}</div></div>
+            <div class="result-box"><div class="result-label">Payé avant transp.</div><div class="result-value">${fmt(parseFloat(p.invest)||0)}</div></div>
+            <div class="result-box" style="border-color:rgba(224,82,82,0.25);background:rgba(224,82,82,0.06)"><div class="result-label">Prix Transport</div><div class="result-value" style="color:var(--red)">${fmt(parseFloat(p.transport)||0)}</div></div>
+            <div class="result-box highlight"><div class="result-label">Invest. Total</div><div class="result-value">${fmt(c.investTotal)}</div></div>
+          </div>
+        </div>
+        <!-- RESULTS -->
+        <div class="results-section">
+          <div class="results-title">📊 Résultats Calculés</div>
+          <div class="results-grid">
+            <div class="result-box"><div class="result-label">Total Brut</div><div class="result-value">${fmt(c.totalBrut)}</div></div>
+            <div class="result-box" style="border-color:rgba(224,82,82,0.25);background:rgba(224,82,82,0.06)"><div class="result-label">Réserve ${c.reservePct}% (déduit)</div><div class="result-value" style="color:var(--red)">−${fmt(c.reserveAmount)}</div></div>
+            <div class="result-box"><div class="result-label">Après Réserve</div><div class="result-value">${fmt(c.apresReserve)}</div></div>
+            <div class="result-box"><div class="result-label">Remboursements</div><div class="result-value">${fmt(c.remboursements)}</div></div>
+            <div class="result-box highlight"><div class="result-label">Total Net</div><div class="result-value">${fmt(c.totalNet)}</div></div>
+            <div class="result-box"><div class="result-label">Payé avant transp.</div><div class="result-value">${fmt(c.invest)}</div></div>
+            <div class="result-box" style="border-color:rgba(224,82,82,0.25);background:rgba(224,82,82,0.06)"><div class="result-label">Prix Transport</div><div class="result-value" style="color:var(--red)">−${fmt(c.transport)}</div></div>
+            <div class="result-box"><div class="result-label">Invest. Total</div><div class="result-value">${fmt(c.investTotal)}</div></div>
+            <div class="result-box ${c.resultat >= 0 ? 'positive' : 'negative'}"><div class="result-label">Résultat Final</div><div class="result-value">${fmtSign(c.resultat)}</div></div>
+          </div>
+        </div>
+        <div class="card-actions">
+          <button class="btn btn-ghost btn-sm" onclick="duplicateProduct('${p.id}')">📋 Dupliquer</button>
+          <button class="btn btn-danger btn-sm" onclick="deleteProduct('${p.id}')">🗑 Supprimer</button>
+          <button class="btn btn-outline btn-sm" onclick="openModal('${p.id}')">✏️ Modifier</button>
+        </div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function toggleCard(id) {
+  if (expandedCards.has(id)) expandedCards.delete(id);
+  else expandedCards.add(id);
+  const card = document.getElementById('card_' + id);
+  if (card) card.classList.toggle('expanded', expandedCards.has(id));
+}
+
+function duplicateProduct(id) {
+  const p = products.find(x => x.id === id);
+  if (!p) return;
+  const copy = { ...p, id: 'p_' + Date.now(), nom: p.nom + ' (copie)', createdAt: Date.now() };
+  products.push(copy);
+  saveData(products);
+  renderProducts();
+  updateStats();
+  showToast('Produit dupliqué ✓', 'success');
+}
+
+// ============================================================
+// STATS
+// ============================================================
+function updateStats() {
+  let totalInvest = 0, totalBrut = 0, totalNet = 0, totalResult = 0;
+  products.forEach(p => {
+    const c = calc(p);
+    totalInvest += c.invest;
+    totalBrut += c.totalBrut;
+    totalNet += c.totalNet;
+    totalResult += c.resultat;
+  });
+
+  document.getElementById('statCount').textContent = products.length;
+  document.getElementById('statInvest').textContent = fmt(totalInvest);
+  document.getElementById('statBrut').textContent = fmt(totalBrut);
+  document.getElementById('statNet').textContent = fmt(totalNet);
+
+  const resultEl = document.getElementById('statResult');
+  resultEl.textContent = fmtSign(totalResult);
+  resultEl.className = 'stat-value ' + (totalResult > 0 ? 'positive' : totalResult < 0 ? 'negative' : '');
+}
+
+// ============================================================
+// EXPORT XLS
+// ============================================================
+function exportXLS() {
+  if (products.length === 0) { showToast('Aucun produit à exporter.', 'error'); return; }
+  const rows = [
+    ['Nom du Produit', 'Date réception', 'Quantité', 'Coût/unité (€)', 'Marge/unité (€)', 'Prix de vente (€)', 'Publicité (€)', 'Réserve (%)', 'Montant Réserve (€)', 'Après Réserve (€)', 'Nb Retours', 'Prix/Retour (€)', 'Remboursements (€)', 'Payé avant transport (€)', 'Prix Transport (€)', 'Invest. Total (€)', 'Total Brut (€)', 'Total Net (€)', 'Résultat Final (€)', 'Notes'],
+    ...products.map(p => {
+      const c = calc(p);
+      return [
+        p.nom, p.date, parseFloat(p.qte)||0,
+        parseFloat(p.cout)||0, parseFloat(p.marge)||0, c.prixVente,
+        parseFloat(p.pub)||0, c.reservePct, c.reserveAmount, c.apresReserve,
+        parseFloat(p.nbRetours)||0, parseFloat(p.prixRetour)||0,
+        c.remboursements, parseFloat(p.invest)||0, parseFloat(p.transport)||0, c.investTotal,
+        c.totalBrut, c.totalNet, c.resultat,
+        p.notes || ''
+      ];
+    })
+  ];
+
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  // Style header
+  const range = XLSX.utils.decode_range(ws['!ref']);
+  for (let C = range.s.c; C <= range.e.c; C++) {
+    const addr = XLSX.utils.encode_cell({r: 0, c: C});
+    if (!ws[addr]) continue;
+    ws[addr].s = { font: { bold: true }, fill: { fgColor: { rgb: 'C9A84C' } } };
+  }
+  ws['!cols'] = rows[0].map(() => ({ wch: 22 }));
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Produits');
+
+  // Summary sheet
+  const totals = products.reduce((acc, p) => {
+    const c = calc(p);
+    acc.invest += c.invest; acc.brut += c.totalBrut;
+    acc.net += c.totalNet; acc.result += c.resultat;
+    return acc;
+  }, { invest: 0, brut: 0, net: 0, result: 0 });
+
+  const summaryRows = [
+    ['Récapitulatif Global', ''],
+    ['Nombre de produits', products.length],
+    ['Investissement total (€)', totals.invest],
+    ['Chiffre d\'affaires brut (€)', totals.brut],
+    ['Total Net (€)', totals.net],
+    ['Résultat global (€)', totals.result],
+  ];
+  const ws2 = XLSX.utils.aoa_to_sheet(summaryRows);
+  ws2['!cols'] = [{ wch: 35 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws2, 'Récapitulatif');
+
+  XLSX.writeFile(wb, `ProduitCout_${new Date().toISOString().slice(0,10)}.xlsx`);
+  showToast('Export XLS réussi ✓', 'success');
+}
+
+// ============================================================
+// TOAST
+// ============================================================
+function showToast(msg, type = 'success') {
+  const container = document.getElementById('toastContainer');
+  const toast = document.createElement('div');
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<span>${type === 'success' ? '✓' : '✕'}</span> ${msg}`;
+  container.appendChild(toast);
+  setTimeout(() => { toast.style.opacity = '0'; toast.style.transform = 'translateX(20px)'; toast.style.transition = 'all 0.3s'; setTimeout(() => toast.remove(), 300); }, 2500);
+}
+
+function escHtml(str) {
+  if (!str) return '';
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ============================================================
+// INIT
+// ============================================================
+renderProducts();
+updateStats();
+</script>
+</body>
+</html>
